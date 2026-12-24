@@ -21,7 +21,6 @@
     TimelineManagerOptions,
     ViewportTopMonth,
   } from '#lib/managers/timeline-manager/types.ts';
-  import { assetsSnapshot } from '#lib/managers/timeline-manager/utils.svelte.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { queryClient } from '#lib/queries/client.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
@@ -511,8 +510,7 @@
       return;
     }
 
-    const assets = assetsSnapshot(await timelineManager.retrieveRange(startAsset, endAsset));
-    assetInteraction.setAssetSelectionCandidates(assets);
+    assetInteraction.setAssetSelectionCandidates(await timelineManager.retrieveRange(startAsset, endAsset));
   };
 
   $effect(() => {
