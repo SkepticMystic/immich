@@ -78,7 +78,7 @@
   }
 
   let {
-    mapMarkers = $bindable(),
+    mapMarkers: initialMapMarkers,
     showSettings = true,
     zoom = undefined,
     center = $bindable(undefined),
@@ -98,6 +98,8 @@
     showSimpleControls = true,
     autoFitBounds = true,
   }: Props = $props();
+
+  let mapMarkers = $derived(initialMapMarkers);
 
   // Calculate initial bounds from markers once during initialization
   const initialBounds = (() => {
