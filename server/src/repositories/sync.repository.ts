@@ -6,6 +6,7 @@ import { DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemoryType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import type { SyncAck } from 'src/types.js';
+import { anyUuid } from 'src/utils/database.js';
 
 export type SyncBackfillOptions = {
   trx: TransactionHandle;
@@ -42,6 +43,8 @@ export type SyncQueryOptions = {
   ack?: SyncAck;
 };
 
+export type SyncPartnerQueryOptions = SyncQueryOptions & { partnerIds: string[] };
+
 const dummyQueryOptions = {
   trx: DummyValue.TRANSACTION,
   nowId: DummyValue.UUID,
@@ -50,6 +53,8 @@ const dummyQueryOptions = {
     updateId: DummyValue.UUID,
   },
 };
+
+const dummyPartnerQueryOptions = { ...dummyQueryOptions, partnerIds: [DummyValue.UUID] };
 
 @Injectable()
 export class SyncRepository {
@@ -631,6 +636,17 @@ class MemoryToAssetSync extends BaseSync {
 }
 
 class PartnerSync extends BaseSync {
+  @GenerateSql({ params: [dummyQueryOptions] })
+  async getSharedByIds({ trx, userId }: SyncQueryOptions) {
+    const partners = await trx
+      .unwrap()
+      .selectFrom('partner')
+      .select('sharedById')
+      .where('sharedWithId', '=', userId)
+      .execute();
+    return partners.map(({ sharedById }) => sharedById);
+  }
+
   @GenerateSql({ params: [dummyCreateAfterOptions] })
   getCreatedAfter({ trx, nowId, userId, afterCreateId }: SyncCreatedAfterOptions) {
     return trx
@@ -678,25 +694,21 @@ class PartnerAssetsSync extends BaseSync {
       .stream();
   }
 
-  @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getDeletes(options: SyncQueryOptions) {
+  @GenerateSql({ params: [dummyPartnerQueryOptions], stream: true })
+  getDeletes(options: SyncPartnerQueryOptions) {
     return this.auditQuery('asset_audit', options)
       .select(['id', 'assetId'])
-      .where('ownerId', 'in', (eb) =>
-        eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-      )
+      .where('ownerId', '=', anyUuid(options.partnerIds))
       .stream();
   }
 
-  @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getUpserts(options: SyncQueryOptions) {
+  @GenerateSql({ params: [dummyPartnerQueryOptions], stream: true })
+  getUpserts(options: SyncPartnerQueryOptions) {
     return this.upsertQuery('asset', options)
       .select(columns.syncPartnerAsset)
       .select(sql.lit(false).as('isFavorite'))
       .select('asset.updateId')
-      .where('ownerId', 'in', (eb) =>
-        eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-      )
+      .where('ownerId', '=', anyUuid(options.partnerIds))
       .stream();
   }
 }
@@ -712,18 +724,13 @@ class PartnerAssetExifsSync extends BaseSync {
       .stream();
   }
 
-  @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getUpserts(options: SyncQueryOptions) {
+  @GenerateSql({ params: [dummyPartnerQueryOptions], stream: true })
+  getUpserts(options: SyncPartnerQueryOptions) {
     return this.upsertQuery('asset_exif', options)
       .select(columns.syncAssetExif)
       .select('asset_exif.updateId')
       .where('assetId', 'in', (eb) =>
-        eb
-          .selectFrom('asset')
-          .select('id')
-          .where('ownerId', 'in', (eb) =>
-            eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-          ),
+        eb.selectFrom('asset').select('id').where('ownerId', '=', anyUuid(options.partnerIds)),
       )
       .stream();
   }
@@ -753,13 +760,11 @@ class StackSync extends BaseSync {
 }
 
 class PartnerStackSync extends BaseSync {
-  @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getDeletes(options: SyncQueryOptions) {
+  @GenerateSql({ params: [dummyPartnerQueryOptions], stream: true })
+  getDeletes(options: SyncPartnerQueryOptions) {
     return this.auditQuery('stack_audit', options)
       .select(['id', 'stackId'])
-      .where('userId', 'in', (eb) =>
-        eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-      )
+      .where('userId', '=', anyUuid(options.partnerIds))
       .stream();
   }
 
@@ -772,14 +777,12 @@ class PartnerStackSync extends BaseSync {
       .stream();
   }
 
-  @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getUpserts(options: SyncQueryOptions) {
+  @GenerateSql({ params: [dummyPartnerQueryOptions], stream: true })
+  getUpserts(options: SyncPartnerQueryOptions) {
     return this.upsertQuery('stack', options)
       .select(columns.syncStack)
       .select('updateId')
-      .where('ownerId', 'in', (eb) =>
-        eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-      )
+      .where('ownerId', '=', anyUuid(options.partnerIds))
       .stream();
   }
 }

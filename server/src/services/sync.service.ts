@@ -14,7 +14,7 @@ import {
   syncAlbumV3ToV2,
 } from 'src/dtos/sync.dto.js';
 import { JobName, MemoryType, QueueName, SyncEntityType, SyncRequestType } from 'src/enum.js';
-import { SyncQueryOptions } from 'src/repositories/sync.repository.js';
+import { SyncPartnerQueryOptions, SyncQueryOptions } from 'src/repositories/sync.repository.js';
 import { SessionSyncCheckpointTable } from 'src/schema/tables/sync-checkpoint.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { SyncAck } from 'src/types.js';
@@ -214,6 +214,7 @@ export class SyncService extends BaseService {
 
     const { nowId } = await this.syncCheckpointRepository.getNow(trx);
     const options: SyncQueryOptions = { trx, nowId, userId: auth.user.id };
+    const partnerOptions = { ...options, partnerIds: await this.syncRepository.partner.getSharedByIds(options) };
     const response: SyncResponse = { stream, checkpointMap, maxAckId };
 
     const handlers: Record<SyncRequestType, () => Promise<void>> = {
@@ -224,10 +225,11 @@ export class SyncService extends BaseService {
       [SyncRequestType.AssetsV2]: () => this.syncAssetsV2(options, response, checkpointMap),
       [SyncRequestType.AssetExifsV1]: () => this.syncAssetExifsV1(options, response, checkpointMap),
       [SyncRequestType.AssetEditsV1]: () => this.syncAssetEditsV1(options, response, checkpointMap),
-      [SyncRequestType.PartnerAssetsV2]: () => this.syncPartnerAssetsV2(options, response, checkpointMap, sessionId),
+      [SyncRequestType.PartnerAssetsV2]: () =>
+        this.syncPartnerAssetsV2(partnerOptions, response, checkpointMap, sessionId),
       [SyncRequestType.AssetMetadataV1]: () => this.syncAssetMetadataV1(options, response, checkpointMap, auth),
       [SyncRequestType.PartnerAssetExifsV1]: () =>
-        this.syncPartnerAssetExifsV1(options, response, checkpointMap, sessionId),
+        this.syncPartnerAssetExifsV1(partnerOptions, response, checkpointMap, sessionId),
       [SyncRequestType.AlbumsV2]: () => this.syncAlbumsV2(options, response, checkpointMap),
       [SyncRequestType.AlbumsV3]: () => this.syncAlbumsV3(options, response, checkpointMap),
       [SyncRequestType.AlbumUsersV1]: () => this.syncAlbumUsersV1(options, response, checkpointMap, sessionId),
@@ -240,7 +242,8 @@ export class SyncService extends BaseService {
       [SyncRequestType.MemoryToAssetsV1]: () => this.syncMemoryAssetsV1(options, response, checkpointMap),
       [SyncRequestType.MemoryToAssetsV2]: () => this.syncMemoryAssetsV2(options, response, checkpointMap),
       [SyncRequestType.StacksV1]: () => this.syncStackV1(options, response, checkpointMap),
-      [SyncRequestType.PartnerStacksV1]: () => this.syncPartnerStackV1(options, response, checkpointMap, sessionId),
+      [SyncRequestType.PartnerStacksV1]: () =>
+        this.syncPartnerStackV1(partnerOptions, response, checkpointMap, sessionId),
       [SyncRequestType.PeopleV1]: () => this.syncPeopleV1(options, response, checkpointMap),
       [SyncRequestType.AssetFacesV2]: () => this.syncAssetFacesV2(options, response, checkpointMap),
       [SyncRequestType.AssetFacesV3]: () => this.syncAssetFacesV3(options, response, checkpointMap),
@@ -368,11 +371,15 @@ export class SyncService extends BaseService {
   }
 
   private async syncPartnerAssetsV2(
-    options: SyncQueryOptions,
+    options: SyncPartnerQueryOptions,
     response: SyncResponse,
     checkpointMap: CheckpointMap,
     sessionId: string,
   ) {
+    if (options.partnerIds.length === 0) {
+      return;
+    }
+
     const deleteType = SyncEntityType.PartnerAssetDeleteV1;
     const deletes = this.syncRepository.partnerAsset.getDeletes({ ...options, ack: checkpointMap[deleteType] });
     for await (const { id, ...data } of deletes) {
@@ -450,11 +457,15 @@ export class SyncService extends BaseService {
   }
 
   private async syncPartnerAssetExifsV1(
-    options: SyncQueryOptions,
+    options: SyncPartnerQueryOptions,
     response: SyncResponse,
     checkpointMap: CheckpointMap,
     sessionId: string,
   ) {
+    if (options.partnerIds.length === 0) {
+      return;
+    }
+
     const backfillType = SyncEntityType.PartnerAssetExifBackfillV1;
     const backfillCheckpoint = checkpointMap[backfillType];
     const partners = await this.syncRepository.partner.getCreatedAfter({
@@ -863,11 +874,15 @@ export class SyncService extends BaseService {
   }
 
   private async syncPartnerStackV1(
-    options: SyncQueryOptions,
+    options: SyncPartnerQueryOptions,
     response: SyncResponse,
     checkpointMap: CheckpointMap,
     sessionId: string,
   ) {
+    if (options.partnerIds.length === 0) {
+      return;
+    }
+
     const deleteType = SyncEntityType.PartnerStackDeleteV1;
     const deletes = this.syncRepository.partnerStack.getDeletes({ ...options, ack: checkpointMap[deleteType] });
     for await (const { id, ...data } of deletes) {
