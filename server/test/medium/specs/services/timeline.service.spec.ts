@@ -157,6 +157,35 @@ describe(TimelineService.name, () => {
       expect(response.id.toSorted()).toEqual(expected.map((name) => ids[name]).toSorted());
     });
 
+    it('should only return assets with a visible face of the person', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user });
+      const { person } = await ctx.newPerson({ ownerId: user.id });
+      const { person: otherPerson } = await ctx.newPerson({ ownerId: user.id });
+      const { personGroupId } = person;
+      const faces = {
+        twice: [{ personGroupId }, { personGroupId }, { personGroupId: otherPerson.personGroupId }],
+        deleted: [{ personGroupId, deletedAt: new Date() }],
+        hidden: [{ personGroupId, isVisible: false }],
+        other: [{ personGroupId: otherPerson.personGroupId }],
+        none: [],
+      };
+      const names: Record<string, string> = {};
+      for (const [name, assetFaces] of Object.entries(faces)) {
+        const { asset } = await ctx.newAsset({ ownerId: user.id, localDateTime: new Date('1970-01-01') });
+        await ctx.newExif({ assetId: asset.id, make: 'Canon' });
+        for (const face of assetFaces) {
+          await ctx.newAssetFace({ assetId: asset.id, ...face });
+        }
+        names[asset.id] = name;
+      }
+
+      const bucket = JSON.parse(await sut.getTimeBucket(auth, { timeBucket: '1970-01-01', personId: personGroupId }));
+
+      expect(bucket.id.map((id: string) => names[id])).toEqual(['twice']);
+    });
+
     it('should return time bucket', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
