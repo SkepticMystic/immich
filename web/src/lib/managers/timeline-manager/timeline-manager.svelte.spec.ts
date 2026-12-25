@@ -743,6 +743,23 @@ describe('TimelineManager', () => {
       expect(timelineManager.months[0].getAssets().length).toEqual(1);
     });
 
+    test('removes assets across months and returns the unknown ids', () => {
+      const assets = ['2024-01-20', '2024-01-20', '2024-01-21', '2024-02-10', '2024-03-05'].map((date) =>
+        deriveLocalDateTimeFromFileCreatedAt(
+          factory.timelineAsset({ fileCreatedAt: fromISODateTimeUTCToObject(`${date}T12:00:00.000Z`) }),
+        ),
+      );
+      timelineManager.upsertAssets(assets);
+      const [kept, ...removed] = assets.map(({ id }) => id);
+      const ids = [...removed, 'unknown'];
+
+      expect(timelineManager.removeAssets(ids)).toEqual(['unknown']);
+      expect(ids).toEqual([...removed, 'unknown']);
+      expect(timelineManager.assetCount).toBe(1);
+      expect(timelineManager.getFirstAsset()?.id ?? timelineManager.months.at(-1)?.getFirstAsset()?.id).toBe(kept);
+      expect(timelineManager.months.map(({ timelineDays }) => timelineDays.length)).toEqual([0, 0, 1]);
+    });
+
     test('does not remove month when empty', () => {
       const assets = factory
         .many(2, () =>

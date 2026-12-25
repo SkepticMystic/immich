@@ -6,7 +6,6 @@ import {
 import { getOrderingDate, plainDateTimeCompare } from '#lib/utils/timeline-util.ts';
 import { TUNABLES } from '#lib/utils/tunables.ts';
 import { AssetOrder, AssetOrderBy } from '@immich/sdk';
-import { SvelteSet } from 'svelte/reactivity';
 import type { TimelineMonth } from './timeline-month.svelte';
 import type { Direction, MoveAsset, TimelineAsset } from './types';
 import { ViewerAsset } from './viewer-asset.svelte';
@@ -126,19 +125,14 @@ export class TimelineDay {
     return this.viewerAssets.map((viewerAsset) => viewerAsset.asset);
   }
 
-  runAssetCallback(ids: Set<string>, callback: (asset: TimelineAsset) => void | { remove?: boolean }) {
-    const unprocessedIds = new SvelteSet<string>(ids);
-    const processedIds = new SvelteSet<string>();
+  runAssetCallback(pendingIds: Set<string>, callback: (asset: TimelineAsset) => void | { remove?: boolean }) {
     const moveAssets: MoveAsset[] = [];
+    const processedIds: string[] = [];
     let changedGeometry = false;
-
-    if (ids.size === 0) {
-      return { moveAssets, processedIds, unprocessedIds, changedGeometry };
-    }
 
     for (let index = this.viewerAssets.length - 1; index >= 0; index--) {
       const { id: assetId, asset } = this.viewerAssets[index];
-      if (!ids.has(assetId)) {
+      if (!pendingIds.has(assetId)) {
         continue;
       }
 
@@ -151,15 +145,17 @@ export class TimelineDay {
         remove = true;
         moveAssets.push({ asset, date: { year, month, day } });
       }
-      unprocessedIds.delete(assetId);
-      processedIds.add(assetId);
+      processedIds.push(assetId);
       // eslint-disable-next-line unicorn/prefer-continue
       if (remove || this.timelineMonth.timelineManager.isExcluded(asset)) {
         this.viewerAssets.splice(index, 1);
         changedGeometry = true;
       }
     }
-    return { moveAssets, processedIds, unprocessedIds, changedGeometry };
+    for (const id of processedIds) {
+      pendingIds.delete(id);
+    }
+    return { moveAssets, changedGeometry };
   }
 
   layout(options: CommonLayoutOptions, noDefer: boolean) {

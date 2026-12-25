@@ -23,7 +23,6 @@ import { CancellableTask } from '#lib/utils/cancellable-task.ts';
 import {
   getOrderingDate,
   isAssetResponseDto,
-  setDifference,
   toTimelineAsset,
   type TimelineDateTime,
   type TimelineYearMonth,
@@ -578,16 +577,10 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   #runAssetCallback(ids: Set<string>, callback: (asset: TimelineAsset) => void | { remove?: boolean }) {
-    if (ids.size === 0) {
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity
-      return { updated: new Set<string>(), notUpdated: ids, changedGeometry: false };
-    }
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const changedTimelineMonths = new Set<TimelineMonth>();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    let notUpdated = new Set(ids);
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const updated = new Set<string>();
+    const notUpdated = new Set(ids);
     const assetsToMoveSegments: MoveAsset[][] = [];
     for (const month of this.months) {
       if (notUpdated.size === 0) {
@@ -599,10 +592,6 @@ export class TimelineManager extends VirtualScrollManager {
       }
       if (result.changedGeometry) {
         changedTimelineMonths.add(month);
-      }
-      notUpdated = setDifference(notUpdated, result.processedIds);
-      for (const id of result.processedIds) {
-        updated.add(id);
       }
     }
     const assetsToAdd = [];
@@ -619,7 +608,7 @@ export class TimelineManager extends VirtualScrollManager {
     if (changedGeometry) {
       this.updateViewportProximities();
     }
-    return { updated, notUpdated, changedGeometry };
+    return { notUpdated, changedGeometry };
   }
 
   override refreshLayout() {
