@@ -1,6 +1,5 @@
 <script lang="ts">
   import VideoRemoteViewer from '#lib/components/asset-viewer/VideoRemoteViewer.svelte';
-  import FaceEditor from '#lib/components/asset-viewer/face-editor/FaceEditor.svelte';
   import { assetViewerFadeDuration } from '#lib/constants.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
@@ -500,12 +499,14 @@
       {/if}
 
       {#if assetViewerManager.isFaceEditMode && videoPlayer && hasLoadedMetadata}
-        <FaceEditor
-          htmlElement={isHlsElement(videoPlayer) ? videoPlayer.nativeEl : videoPlayer}
-          {containerWidth}
-          {containerHeight}
-          {assetId}
-        />
+        {#await import('#lib/components/asset-viewer/face-editor/FaceEditor.svelte') then { default: FaceEditor }}
+          <FaceEditor
+            htmlElement={isHlsElement(videoPlayer) ? videoPlayer.nativeEl : videoPlayer}
+            {containerWidth}
+            {containerHeight}
+            {assetId}
+          />
+        {/await}
       {/if}
     {/if}
   </div>
