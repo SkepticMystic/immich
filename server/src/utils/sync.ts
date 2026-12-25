@@ -1,6 +1,8 @@
+import { Writable } from 'node:stream';
 import { SyncItem } from 'src/dtos/sync.dto.js';
 import { SyncEntityType } from 'src/enum.js';
 import type { SyncAck } from 'src/types.js';
+import { ClientDisconnectedError, waitForDrain } from 'src/utils/response.js';
 
 type Impossible<K extends keyof any> = {
   [P in K]: never;
@@ -32,3 +34,43 @@ export const serialize = <T extends keyof SyncItem, D extends SyncItem[T]>({
   ackType = type,
 }: SerializeOptions<T, D>) =>
   mapJsonLine({ type, data, ack: toAck({ type: ackType, updateId: ids[0], extraId: ids[1] }) });
+
+export class SyncWriter {
+  private pending = '';
+
+  constructor(private stream: Writable) {}
+
+  async write<T extends keyof SyncItem, D extends SyncItem[T]>(item: SerializeOptions<T, D>) {
+    if (this.stream.destroyed || this.stream.writableEnded) {
+      throw new ClientDisconnectedError();
+    }
+
+    this.pending += serialize(item);
+    if (this.pending.length >= this.stream.writableHighWaterMark) {
+      await this.flush();
+    }
+  }
+
+  async end() {
+    await this.flush();
+    this.stream.end();
+  }
+
+  async flush() {
+    if (this.pending === '') {
+      return;
+    }
+
+    if (this.stream.destroyed || this.stream.writableEnded) {
+      throw new ClientDisconnectedError();
+    }
+
+    const lines = this.pending;
+    this.pending = '';
+
+    // indicates back pressure, so we wait for 'drain' event
+    if (!this.stream.write(lines)) {
+      await waitForDrain(this.stream);
+    }
+  }
+}
