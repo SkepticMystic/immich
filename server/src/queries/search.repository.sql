@@ -930,16 +930,15 @@ where
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
   )
-  and exists (
+  and "asset"."id" in (
     select
       "asset_face"."assetId"
     from
       "asset_face"
     where
-      "asset_face"."assetId" = "asset"."id"
+      "asset_face"."personGroupId" = any ($4::uuid[])
       and "asset_face"."deletedAt" is null
-      and "asset_face"."isVisible" = $4
-      and "asset_face"."personGroupId" = any ($5::uuid[])
+      and "asset_face"."isVisible" = $5
     group by
       "asset_face"."assetId"
     having
@@ -1093,15 +1092,14 @@ where
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
   )
-  and exists (
+  and "asset"."id" in (
     select
       "tag_asset"."assetId"
     from
       "tag_asset"
       inner join "tag_closure" on "tag_asset"."tagId" = "tag_closure"."id_descendant"
     where
-      "tag_asset"."assetId" = "asset"."id"
-      and "tag_closure"."id_ancestor" = any ($4::uuid[])
+      "tag_closure"."id_ancestor" = any ($4::uuid[])
     group by
       "tag_asset"."assetId"
     having

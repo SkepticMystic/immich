@@ -627,8 +627,12 @@ function albumIdsPredicates(eb: AssetExpressionBuilder, filter?: IdsFilter) {
   return idsPredicates(eb, filter, {
     matchesAny: (ids) => eb.exists(matching(ids)),
     matchesAll: (ids) =>
-      eb.exists(
-        matching(ids)
+      eb(
+        'asset.id',
+        'in',
+        eb
+          .selectFrom('album_asset')
+          .where('album_asset.albumId', '=', anyUuid(ids))
           .select('album_asset.assetId')
           .groupBy('album_asset.assetId')
           .having((eb) => eb.fn.count('album_asset.albumId').distinct(), '=', ids.length),
@@ -641,8 +645,14 @@ function personIdsPredicates(eb: AssetExpressionBuilder, filter?: IdsFilter) {
   return idsPredicates(eb, filter, {
     matchesAny: (ids) => eb.exists(matching(ids)),
     matchesAll: (ids) =>
-      eb.exists(
-        matching(ids)
+      eb(
+        'asset.id',
+        'in',
+        eb
+          .selectFrom('asset_face')
+          .where('asset_face.personGroupId', '=', anyUuid(ids))
+          .where('asset_face.deletedAt', 'is', null)
+          .where('asset_face.isVisible', '=', true)
           .select('asset_face.assetId')
           .groupBy('asset_face.assetId')
           .having((eb) => eb.fn.count('asset_face.personGroupId').distinct(), '=', ids.length),
@@ -658,8 +668,13 @@ function tagIdsPredicates(eb: AssetExpressionBuilder, filter?: IdsFilter) {
   return idsPredicates(eb, filter, {
     matchesAny: (ids) => eb.exists(matching(ids)),
     matchesAll: (ids) =>
-      eb.exists(
-        matching(ids)
+      eb(
+        'asset.id',
+        'in',
+        eb
+          .selectFrom('tag_asset')
+          .innerJoin('tag_closure', 'tag_asset.tagId', 'tag_closure.id_descendant')
+          .where('tag_closure.id_ancestor', '=', anyUuid(ids))
           .select('tag_asset.assetId')
           .groupBy('tag_asset.assetId')
           .having((eb) => eb.fn.count('tag_closure.id_ancestor').distinct(), '=', ids.length),

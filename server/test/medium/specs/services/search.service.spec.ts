@@ -349,6 +349,42 @@ describe(SearchService.name, () => {
       expect(response.assets.nextCursor).toBeNull();
     });
 
+    it('should match only assets containing every person, tag and album', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user: { id: user.id } });
+      const { asset: both } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: onlyFirst } = await ctx.newAsset({ ownerId: user.id });
+      const { person: first } = await ctx.newPerson({ ownerId: user.id });
+      const { person: second } = await ctx.newPerson({ ownerId: user.id });
+      await ctx.newAssetFace({ assetId: both.id, personGroupId: first.personGroupId });
+      await ctx.newAssetFace({ assetId: both.id, personGroupId: first.personGroupId });
+      await ctx.newAssetFace({ assetId: both.id, personGroupId: second.personGroupId });
+      await ctx.newAssetFace({ assetId: onlyFirst.id, personGroupId: first.personGroupId });
+      await ctx.newAssetFace({ assetId: onlyFirst.id, personGroupId: first.personGroupId });
+      const { album: firstAlbum } = await ctx.newAlbum({ ownerId: user.id }, [both.id, onlyFirst.id]);
+      const { album: secondAlbum } = await ctx.newAlbum({ ownerId: user.id }, [both.id]);
+      const personIds = [first.personGroupId, second.personGroupId];
+
+      const search = async (dto: object) => {
+        const { assets } = await sut.searchMetadata(auth, { size: 250, ...dto });
+        return assets.items.map(({ id }) => id);
+      };
+
+      await expect(search({ personIds })).resolves.toEqual([both.id]);
+      await expect(search({ filter: { personIds: { all: personIds } } })).resolves.toEqual([both.id]);
+      await expect(
+        search({ filter: { personIds: { all: [second.personGroupId, second.personGroupId] } } }),
+      ).resolves.toEqual([both.id]);
+      await expect(search({ filter: { personIds: { any: personIds } } })).resolves.toHaveLength(2);
+      await expect(
+        search({ filter: { personIds: { all: [first.personGroupId], none: [second.personGroupId] } } }),
+      ).resolves.toEqual([onlyFirst.id]);
+      await expect(search({ filter: { albumIds: { all: [firstAlbum.id, secondAlbum.id] } } })).resolves.toEqual([
+        both.id,
+      ]);
+    });
+
     it('should combine OR branches', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
