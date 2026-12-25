@@ -2,6 +2,7 @@ import type { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-m
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { downloadManager } from '#lib/managers/download-manager.svelte.ts';
 import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+import type { TimelineMonth } from '#lib/managers/timeline-manager/timeline-month.svelte.ts';
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { getDownloadInfoMutation } from '#lib/queries/download.query.ts';
@@ -199,6 +200,19 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
   }
   assetInteraction.selectAll = true;
 
+  let pendingMonths: TimelineMonth[] = [];
+  let pendingCount = 0;
+  const selectPendingMonths = () => {
+    for (const timelineMonth of pendingMonths) {
+      assetInteraction.selectAssets([...timelineMonth.assetsIterator()]);
+      for (const dateGroup of timelineMonth.timelineDays) {
+        assetInteraction.addGroupToMultiselectGroup(dateGroup.groupTitle);
+      }
+    }
+    pendingMonths = [];
+    pendingCount = 0;
+  };
+
   try {
     for (const timelineMonth of timelineManager.months) {
       if (!timelineMonth.isLoaded) {
@@ -207,15 +221,18 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
 
       if (!assetInteraction.selectAll) {
         assetInteraction.clear();
-        break; // Cancelled
+        return; // Cancelled
       }
-      assetInteraction.selectAssets([...timelineMonth.assetsIterator()]);
+      pendingMonths.push(timelineMonth);
+      pendingCount += timelineMonth.assetsCount;
 
-      for (const dateGroup of timelineMonth.timelineDays) {
-        assetInteraction.addGroupToMultiselectGroup(dateGroup.groupTitle);
+      if (pendingCount >= assetInteraction.assets.length) {
+        selectPendingMonths();
       }
     }
+    selectPendingMonths();
   } catch (error) {
+    selectPendingMonths();
     const $t = get(t);
     handleError(error, $t('errors.error_selecting_all_assets'));
     assetInteraction.selectAll = false;
