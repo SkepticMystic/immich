@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { Writable } from 'node:stream';
 import { SyncEntityType } from 'src/enum.js';
-import { SyncService, write } from 'src/services/sync.service.js';
+import { SyncService } from 'src/services/sync.service.js';
 import { ClientDisconnectedError } from 'src/utils/response.js';
-import { serialize } from 'src/utils/sync.js';
+import { SyncWriter, serialize } from 'src/utils/sync.js';
 import { factory } from 'test/small.factory.js';
 import { newTestService } from 'test/utils.js';
 
@@ -34,23 +34,36 @@ const createTestStream = (highWaterMark: number): TestStream => {
   };
 };
 
-describe('write', () => {
+describe(SyncWriter.name, () => {
   const item = {
     type: SyncEntityType.SyncCompleteV1 as const,
     data: {},
     ids: ['now-id'] as [string],
   };
 
-  it('should resolve immediately when the stream has capacity', async () => {
-    // A large highWaterMark means write() never signals backpressure for a
-    // single small item.
-    const { stream, chunks, flushNext } = createTestStream(1024 * 1024);
+  it('should collect items until the high water mark is reached', async () => {
+    const { stream, chunks, flushNext } = createTestStream(serialize(item).length * 2);
+    const writer = new SyncWriter(stream);
 
-    const sendPromise = write(stream, item);
+    await writer.write(item);
+    expect(chunks).toEqual([]);
+
+    const writePromise = writer.write(item);
     flushNext();
-    await sendPromise;
+    await writePromise;
+    expect(chunks).toEqual([serialize(item) + serialize(item)]);
+  });
+
+  it('should write the remaining items before ending the stream', async () => {
+    const { stream, chunks, flushNext } = createTestStream(1024 * 1024);
+    const writer = new SyncWriter(stream);
+
+    await writer.write(item);
+    await writer.end();
+    flushNext();
 
     expect(chunks).toEqual([serialize(item)]);
+    expect(stream.writableEnded).toBe(true);
   });
 
   it('should wait for the drain event when the stream signals backpressure', async () => {
@@ -59,7 +72,7 @@ describe('write', () => {
     const { stream, chunks, flushNext, pendingCount } = createTestStream(1);
 
     let resolved = false;
-    const sendPromise = write(stream, item).then(() => {
+    const sendPromise = new SyncWriter(stream).write(item).then(() => {
       resolved = true;
     });
 
@@ -85,14 +98,25 @@ describe('write', () => {
 
     stream.destroy();
 
-    await expect(write(stream, item)).rejects.toBeInstanceOf(ClientDisconnectedError);
+    await expect(new SyncWriter(stream).write(item)).rejects.toBeInstanceOf(ClientDisconnectedError);
+    expect(chunks).toEqual([]);
+  });
+
+  it('should throw a disconnect error when the stream is destroyed before the remaining items are written', async () => {
+    const { stream, chunks } = createTestStream(1024 * 1024);
+    const writer = new SyncWriter(stream);
+
+    await writer.write(item);
+    stream.destroy();
+
+    await expect(writer.end()).rejects.toBeInstanceOf(ClientDisconnectedError);
     expect(chunks).toEqual([]);
   });
 
   it('should throw a disconnect error when the stream is destroyed after writing some data', async () => {
     const { stream } = createTestStream(1);
 
-    const sendPromise = write(stream, item);
+    const sendPromise = new SyncWriter(stream).write(item);
 
     await Promise.resolve();
     stream.destroy();
@@ -104,7 +128,7 @@ describe('write', () => {
     const { stream } = createTestStream(1);
     const error = new Error('socket hang up');
 
-    const sendPromise = write(stream, item);
+    const sendPromise = new SyncWriter(stream).write(item);
 
     await Promise.resolve();
     stream.emit('error', error);
