@@ -13,11 +13,7 @@ import { UpdateIdColumn, UpdatedAtTrigger } from 'src/decorators.js';
 import { AssetTable } from 'src/schema/tables/asset.table.js';
 
 @Table('asset_exif')
-@Index({
-  name: 'IDX_asset_exif_gist_earthcoord',
-  using: 'gist',
-  expression: 'll_to_earth_public(latitude, longitude)',
-})
+@Index({ columns: ['latitude', 'longitude'] })
 @UpdatedAtTrigger('asset_exif_updatedAt')
 export class AssetExifTable {
   @ForeignKeyColumn(() => AssetTable, { onDelete: 'CASCADE', primary: true })

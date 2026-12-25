@@ -157,6 +157,34 @@ describe(TimelineService.name, () => {
       expect(response.id.toSorted()).toEqual(expected.map((name) => ids[name]).toSorted());
     });
 
+    it.each([
+      { name: 'the whole world', bbox: { west: -180, south: -90, east: 180, north: 90 }, expected: ['kyoto', 'paris'] },
+      { name: 'a small area', bbox: { west: 2, south: 48, east: 3, north: 49 }, expected: ['paris'] },
+      { name: 'the edge of an asset', bbox: { west: 2.35, south: 48.86, east: 3, north: 49 }, expected: ['paris'] },
+      { name: 'across the antimeridian', bbox: { west: 130, south: 0, east: -10, north: 60 }, expected: ['kyoto'] },
+    ])('should filter by a bounding box: $name', async ({ bbox, expected }) => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user });
+      const assets = {
+        kyoto: { latitude: 35.01, longitude: 135.77 },
+        paris: { latitude: 48.86, longitude: 2.35 },
+        none: {},
+      };
+      const names: Record<string, string> = {};
+      for (const [name, coordinates] of Object.entries(assets)) {
+        const { asset } = await ctx.newAsset({ ownerId: user.id, localDateTime: new Date('1970-01-01') });
+        await ctx.newExif({ assetId: asset.id, make: 'Canon', ...coordinates });
+        names[asset.id] = name;
+      }
+
+      const bucket = JSON.parse(await sut.getTimeBucket(auth, { timeBucket: '1970-01-01', bbox }));
+      expect(bucket.id.map((id: string) => names[id]).toSorted()).toEqual(expected);
+      await expect(sut.getTimeBuckets(auth, { bbox })).resolves.toEqual([
+        { count: expected.length, timeBucket: '1970-01-01' },
+      ]);
+    });
+
     it('should return time bucket', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();

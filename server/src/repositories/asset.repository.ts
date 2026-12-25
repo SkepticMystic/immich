@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   sql,
+  type Compilable,
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
@@ -145,21 +146,6 @@ type UpsertExifOptions = {
 
 const distinctLocked = <T extends LockableProperty[] | null>(eb: ExpressionBuilder<DB, 'asset_exif'>, columns: T) =>
   sql<T>`nullif(array(select distinct unnest(${eb.ref('asset_exif.lockedProperties')} || ${columns})), '{}')`;
-
-const getBoundingCircle = (bbox: BoundingBox) => {
-  const { west, south, east, north } = bbox;
-  const eastUnwrapped = west <= east ? east : east + 360;
-  const centerLongitude = (((west + eastUnwrapped) / 2 + 540) % 360) - 180;
-  const centerLatitude = (south + north) / 2;
-  const radius = sql<number>`greatest(
-    earth_distance(ll_to_earth_public(${centerLatitude}, ${centerLongitude}), ll_to_earth_public(${south}, ${west})),
-    earth_distance(ll_to_earth_public(${centerLatitude}, ${centerLongitude}), ll_to_earth_public(${south}, ${east})),
-    earth_distance(ll_to_earth_public(${centerLatitude}, ${centerLongitude}), ll_to_earth_public(${north}, ${west})),
-    earth_distance(ll_to_earth_public(${centerLatitude}, ${centerLongitude}), ll_to_earth_public(${north}, ${east}))
-  )`;
-
-  return { centerLatitude, centerLongitude, radius };
-};
 
 const withBoundingBox = <T>(qb: SelectQueryBuilder<DB, 'asset' | 'asset_exif', T>, bbox: BoundingBox) => {
   const { west, south, east, north } = bbox;
@@ -781,27 +767,16 @@ export class AssetRepository {
 
   @GenerateSql({ params: [{}, { user: { id: DummyValue.UUID } }] })
   async getTimeBuckets(options: TimeBucketOptions, auth: AuthDto): Promise<TimeBucketItem[]> {
-    return this.db
+    const query = this.db
       .with('asset', (qb) =>
         qb
           .selectFrom('asset')
           .select(truncatedDate<Date>(options.orderBy).as('timeBucket'))
           .$if(!!options.isTrashed, (qb) => qb.where('asset.status', '!=', AssetStatus.Deleted))
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
-          .$if(!!options.bbox, (qb) => {
-            const bbox = options.bbox!;
-            const circle = getBoundingCircle(bbox);
-
-            const withBoundingCircle = qb
-              .innerJoin('asset_exif', 'asset.id', 'asset_exif.assetId')
-              .where(
-                sql`earth_box(ll_to_earth_public(${circle.centerLatitude}, ${circle.centerLongitude}), ${circle.radius})`,
-                '@>',
-                sql`ll_to_earth_public(asset_exif.latitude, asset_exif.longitude)`,
-              );
-
-            return withBoundingBox(withBoundingCircle, bbox);
-          })
+          .$if(!!options.bbox, (qb) =>
+            withBoundingBox(qb.innerJoin('asset_exif', 'asset.id', 'asset_exif.assetId'), options.bbox!),
+          )
           .$if(options.visibility === undefined, withDefaultVisibility)
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
           .$if(!!options.albumId, (qb) =>
@@ -836,14 +811,16 @@ export class AssetRepository {
       .select(sql<string>`("timeBucket" AT TIME ZONE 'UTC')::date::text`.as('timeBucket'))
       .select((eb) => eb.fn.countAll<number>().as('count'))
       .groupBy('timeBucket')
-      .orderBy('timeBucket', options.order ?? 'desc')
-      .execute() as any as Promise<TimeBucketItem[]>;
+      .orderBy('timeBucket', options.order ?? 'desc');
+
+    const buckets = options.bbox ? this.executeWithCustomPlan(query) : query.execute();
+    return buckets as any as Promise<TimeBucketItem[]>;
   }
 
   @GenerateSql({
     params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }],
   })
-  getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
+  async getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
     const order = options.order ?? 'desc';
     const bucket = timeBucket.replace(/^[+-]/, '');
     const query = this.db
@@ -885,18 +862,7 @@ export class AssetRepository {
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
           .$if(options.visibility === undefined, withDefaultVisibility)
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
-          .$if(!!options.bbox, (qb) => {
-            const bbox = options.bbox!;
-            const circle = getBoundingCircle(bbox);
-
-            const withBoundingCircle = qb.where(
-              sql`earth_box(ll_to_earth_public(${circle.centerLatitude}, ${circle.centerLongitude}), ${circle.radius})`,
-              '@>',
-              sql`ll_to_earth_public(asset_exif.latitude, asset_exif.longitude)`,
-            );
-
-            return withBoundingBox(withBoundingCircle, bbox);
-          })
+          .$if(!!options.bbox, (qb) => withBoundingBox(qb, options.bbox!))
           .$if(options.orderBy === AssetOrderBy.CreatedAt, (qb) =>
             qb
               .where('asset.createdAt', '>=', sql<Date>`${bucket}::timestamp AT TIME ZONE 'UTC'`)
@@ -1005,7 +971,20 @@ export class AssetRepository {
       .selectFrom('agg')
       .select(sql<string>`to_json(agg)::text`.as('assets'));
 
+    if (options.bbox) {
+      const [bucket] = await this.executeWithCustomPlan(query);
+      return bucket;
+    }
+
     return query.executeTakeFirstOrThrow();
+  }
+
+  private async executeWithCustomPlan<T>(query: Compilable<T>): Promise<T[]> {
+    return this.db.transaction().execute(async (trx) => {
+      await sql`set local plan_cache_mode = force_custom_plan`.execute(trx);
+      const { rows } = await trx.executeQuery(query);
+      return rows;
+    });
   }
 
   @GenerateSql({ params: [DummyValue.UUID, { minAssetsPerField: 5, maxFields: 12 }] })
