@@ -563,11 +563,10 @@ select
   "asset_face"."updateId"
 from
   "asset_face" as "asset_face"
-  left join "asset" on "asset"."id" = "asset_face"."assetId"
 where
   "asset_face"."updateId" < $1
   and "asset_face"."updateId" > $2
-  and "asset"."ownerId" = $3
+  and "asset_face"."ownerId" = $3
 order by
   "asset_face"."updateId" asc
 
@@ -588,8 +587,7 @@ select
   "asset_face"."updateId"
 from
   "asset_face" as "asset_face"
-  inner join "asset" on "asset"."id" = "asset_face"."assetId"
-  inner join "user" as "owner" on "owner"."id" = "asset"."ownerId"
+  inner join "user" as "owner" on "owner"."id" = "asset_face"."ownerId"
 where
   "asset_face"."updateId" < $1
   and "asset_face"."updateId" > $2
