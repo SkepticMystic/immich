@@ -42,6 +42,7 @@ import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
   where: '"deletedAt" IS NULL AND "isVisible" IS TRUE',
 })
 @Index({ columns: ['personGroupId', 'assetId'] })
+@Index({ columns: ['ownerId', 'updateId'] })
 @Index({
   name: 'asset_face_personGroupId_ownerId_assetId_timeline_idx',
   columns: ['personGroupId', 'ownerId', 'assetId'],
@@ -95,7 +96,7 @@ export class AssetFaceTable {
   @UpdateDateColumn()
   updatedAt!: Generated<Timestamp>;
 
-  @UpdateIdColumn({ index: true })
+  @UpdateIdColumn()
   updateId!: Generated<string>;
 
   @Column({ type: 'boolean', default: true })

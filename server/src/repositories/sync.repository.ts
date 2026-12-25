@@ -502,8 +502,7 @@ class AssetFaceSync extends BaseSync {
     return this.upsertQuery('asset_face', options)
       .select(columns.syncAssetFace)
       .select('asset_face.updateId')
-      .leftJoin('asset', 'asset.id', 'asset_face.assetId')
-      .where('asset.ownerId', '=', options.userId)
+      .where('asset_face.ownerId', '=', options.userId)
       .stream();
   }
 
@@ -512,8 +511,7 @@ class AssetFaceSync extends BaseSync {
     return this.upsertQuery('asset_face', options)
       .select(columns.syncAssetFace)
       .select('asset_face.updateId')
-      .innerJoin('asset', 'asset.id', 'asset_face.assetId')
-      .innerJoin('user as owner', 'owner.id', 'asset.ownerId')
+      .innerJoin('user as owner', 'owner.id', 'asset_face.ownerId')
       .where('owner.clusterGroupId', '=', ({ selectFrom }) =>
         selectFrom('user').select('user.clusterGroupId').where('user.id', '=', options.userId),
       )
