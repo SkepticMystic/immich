@@ -15,6 +15,19 @@ set
     ),
     '{}'
   )
+where
+  (
+    "asset_exif"."dateTimeOriginal" is distinct from "excluded"."dateTimeOriginal"
+    or "asset_exif"."lockedProperties" is distinct from nullif(
+      array(
+        select distinct
+          unnest("asset_exif"."lockedProperties" || $4)
+      ),
+      '{}'
+    )
+  )
+returning
+  "asset_exif"."assetId"
 
 -- AssetRepository.updateAllExif
 update "asset_exif"

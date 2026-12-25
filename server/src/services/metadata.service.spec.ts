@@ -187,7 +187,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith('non-existent');
       expect(mocks.asset.upsertExif).not.toHaveBeenCalled();
-      expect(mocks.asset.update).not.toHaveBeenCalled();
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalled();
     });
 
     it.each(['CreationDate', 'DateTimeOriginal'] as const)('should prefer %s from a sidecar file', async (tag) => {
@@ -205,7 +205,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: null,
@@ -236,7 +236,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         duration: null,
         fileCreatedAt: fileModifiedAt,
@@ -268,7 +268,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         duration: null,
         fileCreatedAt,
@@ -295,7 +295,7 @@ describe(MetadataService.name, () => {
         }),
       );
 
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           localDateTime: new Date('2022-01-01T00:00:00.000Z'),
         }),
@@ -321,7 +321,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         duration: null,
         fileCreatedAt: asset.fileCreatedAt,
@@ -404,7 +404,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         duration: null,
         fileCreatedAt: asset.fileCreatedAt,
@@ -436,7 +436,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         duration: null,
         fileCreatedAt: asset.fileCreatedAt,
@@ -674,7 +674,7 @@ describe(MetadataService.name, () => {
       expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
       expect(mocks.job.queue).not.toHaveBeenCalled();
       expect(mocks.job.queueAll).not.toHaveBeenCalled();
-      expect(mocks.asset.update).not.toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalledWith(
         expect.objectContaining({ assetType: AssetType.Video, visibility: AssetVisibility.Hidden }),
       );
     });
@@ -877,11 +877,11 @@ describe(MetadataService.name, () => {
       });
       expect(mocks.user.updateUsage).toHaveBeenCalledWith(asset.ownerId, 512);
       expect(mocks.storage.createFile).toHaveBeenCalledWith(motionAsset.originalPath, video);
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         livePhotoVideoId: motionAsset.id,
       });
-      expect(mocks.asset.update).toHaveBeenCalledTimes(3);
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledTimes(3);
       expect(mocks.job.queue).toHaveBeenCalledExactlyOnceWith({
         name: JobName.AssetEncodeVideo,
         data: { id: motionAsset.id },
@@ -928,11 +928,11 @@ describe(MetadataService.name, () => {
       });
       expect(mocks.user.updateUsage).toHaveBeenCalledWith(asset.ownerId, 512);
       expect(mocks.storage.createFile).toHaveBeenCalledWith(motionAsset.originalPath, video);
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         livePhotoVideoId: motionAsset.id,
       });
-      expect(mocks.asset.update).toHaveBeenCalledTimes(3);
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledTimes(3);
       expect(mocks.job.queue).toHaveBeenCalledExactlyOnceWith({
         name: JobName.AssetEncodeVideo,
         data: { id: motionAsset.id },
@@ -979,11 +979,11 @@ describe(MetadataService.name, () => {
       });
       expect(mocks.user.updateUsage).toHaveBeenCalledWith(asset.ownerId, 512);
       expect(mocks.storage.createFile).toHaveBeenCalledWith(motionAsset.originalPath, video);
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         livePhotoVideoId: motionAsset.id,
       });
-      expect(mocks.asset.update).toHaveBeenCalledTimes(3);
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledTimes(3);
       expect(mocks.job.queue).toHaveBeenCalledExactlyOnceWith({
         name: JobName.AssetEncodeVideo,
         data: { id: motionAsset.id },
@@ -1066,7 +1066,7 @@ describe(MetadataService.name, () => {
       expect(mocks.asset.create).not.toHaveBeenCalled();
       expect(mocks.storage.createOrOverwriteFile).not.toHaveBeenCalled();
       // The still asset gets saved by handleMetadataExtraction, but not the video
-      expect(mocks.asset.update).toHaveBeenCalledTimes(1);
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledTimes(1);
       expect(mocks.job.queue).not.toHaveBeenCalled();
     });
 
@@ -1085,15 +1085,15 @@ describe(MetadataService.name, () => {
       mocks.storage.readFile.mockResolvedValue(video);
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: motionAsset.id,
         visibility: AssetVisibility.Hidden,
       });
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         livePhotoVideoId: motionAsset.id,
       });
-      expect(mocks.asset.update).toHaveBeenCalledTimes(4);
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledTimes(4);
     });
 
     it('should not update storage usage if motion photo is external', async () => {
@@ -1112,6 +1112,27 @@ describe(MetadataService.name, () => {
 
       await sut.handleMetadataExtraction({ id: asset.id });
       expect(mocks.user.updateUsage).not.toHaveBeenCalled();
+    });
+
+    it('should touch the asset when only the exif data changed', async () => {
+      const asset = AssetFactory.create();
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mocks.asset.upsertExif.mockResolvedValue(true);
+      mockReadTags({ Description: 'new' });
+
+      await sut.handleMetadataExtraction({ id: asset.id });
+      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ id: asset.id }));
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalled();
+    });
+
+    it('should touch the asset after an edit by a user', async () => {
+      const asset = AssetFactory.create();
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mocks.asset.upsertExif.mockResolvedValue(false);
+      mockReadTags();
+
+      await sut.handleMetadataExtraction({ id: asset.id, source: 'sidecar-write' });
+      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ id: asset.id }));
     });
 
     it('should save all metadata', async () => {
@@ -1184,7 +1205,7 @@ describe(MetadataService.name, () => {
           lockedPropertiesBehavior: 'skip',
         }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: null,
@@ -1239,7 +1260,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith(asset.id);
       expect(mocks.asset.upsertExif).toHaveBeenCalled();
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: 6210,
@@ -1261,7 +1282,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith(asset.id);
       expect(mocks.asset.upsertExif).toHaveBeenCalled();
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: null,
@@ -1284,7 +1305,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith(asset.id);
       expect(mocks.asset.upsertExif).toHaveBeenCalled();
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: null,
@@ -1307,7 +1328,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith(asset.id);
       expect(mocks.asset.upsertExif).toHaveBeenCalled();
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           id: asset.id,
           duration: 604_800_000,
@@ -1323,7 +1344,7 @@ describe(MetadataService.name, () => {
       await sut.handleMetadataExtraction({ id: asset.id });
 
       expect(mocks.metadata.readTags).toHaveBeenCalledTimes(1);
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ duration: 123_000 }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ duration: 123_000 }));
     });
 
     it('should prefer Duration from exif over sidecar', async () => {
@@ -1335,7 +1356,7 @@ describe(MetadataService.name, () => {
       await sut.handleMetadataExtraction({ id: asset.id });
 
       expect(mocks.metadata.readTags).toHaveBeenCalledTimes(2);
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ duration: 123_000 }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ duration: 123_000 }));
     });
 
     it('should ignore all Duration tags for definitely static images', async () => {
@@ -1346,7 +1367,7 @@ describe(MetadataService.name, () => {
       await sut.handleMetadataExtraction({ id: asset.id });
 
       expect(mocks.metadata.readTags).toHaveBeenCalledTimes(1);
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ duration: null }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ duration: null }));
     });
 
     it('should ignore Duration from exif for videos', async () => {
@@ -1364,7 +1385,7 @@ describe(MetadataService.name, () => {
       await sut.handleMetadataExtraction({ id: asset.id });
 
       expect(mocks.metadata.readTags).toHaveBeenCalledTimes(1);
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ duration: 456_000 }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ duration: 456_000 }));
     });
 
     it('should trim whitespace from description', async () => {
@@ -1734,7 +1755,7 @@ describe(MetadataService.name, () => {
 
       expect(mocks.assetJob.getForMetadataExtraction).toHaveBeenCalledWith(asset.id);
       expect(mocks.asset.findLivePhotoMatch).not.toHaveBeenCalled();
-      expect(mocks.asset.update).not.toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalledWith(
         expect.objectContaining({ visibility: AssetVisibility.Hidden }),
       );
       expect(mocks.album.removeAssetsFromAll).not.toHaveBeenCalled();
@@ -1756,7 +1777,7 @@ describe(MetadataService.name, () => {
         libraryId: null,
         type: AssetType.Image,
       });
-      expect(mocks.asset.update).not.toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalledWith(
         expect.objectContaining({ visibility: AssetVisibility.Hidden }),
       );
       expect(mocks.album.removeAssetsFromAll).not.toHaveBeenCalled();
@@ -1779,11 +1800,11 @@ describe(MetadataService.name, () => {
         otherAssetId: asset.id,
         type: AssetType.Video,
       });
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: asset.id,
         livePhotoVideoId: motionAsset.id,
       });
-      expect(mocks.asset.update).toHaveBeenCalledWith({
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith({
         id: motionAsset.id,
         visibility: AssetVisibility.Hidden,
       });
@@ -1898,7 +1919,7 @@ describe(MetadataService.name, () => {
       mockReadTags({ ImageWidth: 1000, ImageHeight: 2000 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           width: 1000,
           height: 2000,
@@ -1915,7 +1936,7 @@ describe(MetadataService.name, () => {
       expect(mocks.asset.upsertExif).toHaveBeenCalledWith(
         expect.objectContaining({ exif: expect.objectContaining({ exifImageWidth: null, exifImageHeight: null }) }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ width: null, height: null }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ width: null, height: null }));
     });
 
     it('should properly swap asset width/height for rotated images', async () => {
@@ -1924,7 +1945,7 @@ describe(MetadataService.name, () => {
       mockReadTags({ ImageWidth: 1000, ImageHeight: 2000, Orientation: 6 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           width: 2000,
           height: 1000,
@@ -1943,7 +1964,7 @@ describe(MetadataService.name, () => {
       expect(mocks.asset.upsertExif).toHaveBeenCalledWith(
         expect.objectContaining({ exif: expect.objectContaining({ exifImageWidth: 7028, exifImageHeight: 4688 }) }),
       );
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ width: 4688, height: 7028 }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ width: 4688, height: 7028 }));
     });
 
     it('should fall back to the tags when the decoder cannot read a raw image', async () => {
@@ -1953,7 +1974,7 @@ describe(MetadataService.name, () => {
       mockReadTags({ ImageWidth: 7168, ImageHeight: 5120 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith(expect.objectContaining({ width: 7168, height: 5120 }));
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(expect.objectContaining({ width: 7168, height: 5120 }));
     });
 
     it('should overwrite existing width/height for unedited assets', async () => {
@@ -1962,7 +1983,7 @@ describe(MetadataService.name, () => {
       mockReadTags({ ImageWidth: 1280, ImageHeight: 720 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           width: 1280,
           height: 720,
@@ -1976,13 +1997,13 @@ describe(MetadataService.name, () => {
       mockReadTags({ ImageWidth: 1280, ImageHeight: 720 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
-      expect(mocks.asset.update).toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).toHaveBeenCalledWith(
         expect.objectContaining({
           width: undefined,
           height: undefined,
         }),
       );
-      expect(mocks.asset.update).not.toHaveBeenCalledWith(
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalledWith(
         expect.objectContaining({
           width: 1280,
           height: 720,
@@ -2019,7 +2040,7 @@ describe(MetadataService.name, () => {
 
       await expect(sut.handleSidecarCheck({ id: 'non-existent' })).resolves.toBeUndefined();
 
-      expect(mocks.asset.update).not.toHaveBeenCalled();
+      expect(mocks.asset.updateIfChanged).not.toHaveBeenCalled();
     });
 
     it('should skip database writes if no sidecar exists or was previously recorded', async () => {
