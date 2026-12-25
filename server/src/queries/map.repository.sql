@@ -33,19 +33,20 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   and "asset_exif"."latitude" is not null
   and "asset_exif"."longitude" is not null
+  left join (
+    select distinct
+      "album_asset"."assetId"
+    from
+      "album_asset"
+    where
+      "album_asset"."albumId" = any ($1::uuid[])
+  ) as "shared" on "shared"."assetId" = "asset"."id"
 where
   "asset"."deletedAt" is null
-  and "asset"."visibility" = $1
+  and "asset"."visibility" = $2
   and (
-    "ownerId" in ($2)
-    or exists (
-      select
-      from
-        "album_asset"
-      where
-        "asset"."id" = "album_asset"."assetId"
-        and "album_asset"."albumId" in ($3)
-    )
+    "asset"."ownerId" in ($3)
+    or "shared"."assetId" is not null
   )
 order by
   "fileCreatedAt" desc

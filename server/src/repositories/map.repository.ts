@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Expression, Insertable, Kysely, NotNull, SqlBool, sql } from 'kysely';
+import { Insertable, Kysely, NotNull, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { createReadStream, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import { SystemMetadataRepository } from 'src/repositories/system-metadata.repos
 import { DB } from 'src/schema/index.js';
 import { GeodataPlacesTable } from 'src/schema/tables/geodata-places.table.js';
 import { NaturalEarthCountriesTable } from 'src/schema/tables/natural-earth-countries.table.js';
+import { anyUuid } from 'src/utils/database.js';
 
 export interface MapMarkerSearchOptions {
   isArchived?: boolean;
@@ -106,26 +107,21 @@ export class MapRepository {
       .$if(isFavorite !== undefined, (q) => q.where('isFavorite', '=', isFavorite!))
       .$if(fileCreatedAfter !== undefined, (q) => q.where('fileCreatedAt', '>=', fileCreatedAfter!))
       .$if(fileCreatedBefore !== undefined, (q) => q.where('fileCreatedAt', '<=', fileCreatedBefore!))
-      .where((eb) => {
-        const expression: Expression<SqlBool>[] = [];
-
-        if (ownerIds.length > 0) {
-          expression.push(eb('ownerId', 'in', ownerIds));
-        }
-
-        if (albumIds.length > 0) {
-          expression.push(
-            eb.exists((eb) =>
+      .$if(albumIds.length === 0, (qb) => qb.where('asset.ownerId', 'in', ownerIds))
+      .$if(albumIds.length > 0, (qb) =>
+        qb
+          .leftJoin(
+            (eb) =>
               eb
                 .selectFrom('album_asset')
-                .whereRef('asset.id', '=', 'album_asset.assetId')
-                .where('album_asset.albumId', 'in', albumIds),
-            ),
-          );
-        }
-
-        return eb.or(expression);
-      })
+                .select('album_asset.assetId')
+                .distinct()
+                .where('album_asset.albumId', '=', anyUuid(albumIds))
+                .as('shared'),
+            (join) => join.onRef('shared.assetId', '=', 'asset.id'),
+          )
+          .where((eb) => eb.or([eb('asset.ownerId', 'in', ownerIds), eb('shared.assetId', 'is not', null)])),
+      )
       .execute();
   }
 
