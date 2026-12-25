@@ -803,6 +803,14 @@ where
 order by
   "memory_asset"."updateId" asc
 
+-- SyncRepository.partner.getSharedByIds
+select
+  "sharedById"
+from
+  "partner"
+where
+  "sharedWithId" = $1
+
 -- SyncRepository.partner.getCreatedAfter
 select
   "sharedById",
@@ -893,14 +901,7 @@ from
 where
   "asset_audit"."id" < $1
   and "asset_audit"."id" > $2
-  and "ownerId" in (
-    select
-      "sharedById"
-    from
-      "partner"
-    where
-      "sharedWithId" = $3
-  )
+  and "ownerId" = any ($3::uuid[])
 order by
   "asset_audit"."id" asc
 
@@ -932,14 +933,7 @@ from
 where
   "asset"."updateId" < $1
   and "asset"."updateId" > $2
-  and "ownerId" in (
-    select
-      "sharedById"
-    from
-      "partner"
-    where
-      "sharedWithId" = $3
-  )
+  and "ownerId" = any ($3::uuid[])
 order by
   "asset"."updateId" asc
 
@@ -1021,14 +1015,7 @@ where
     from
       "asset"
     where
-      "ownerId" in (
-        select
-          "sharedById"
-        from
-          "partner"
-        where
-          "sharedWithId" = $3
-      )
+      "ownerId" = any ($3::uuid[])
   )
 order by
   "asset_exif"."updateId" asc
@@ -1042,14 +1029,7 @@ from
 where
   "stack_audit"."id" < $1
   and "stack_audit"."id" > $2
-  and "userId" in (
-    select
-      "sharedById"
-    from
-      "partner"
-    where
-      "sharedWithId" = $3
-  )
+  and "userId" = any ($3::uuid[])
 order by
   "stack_audit"."id" asc
 
@@ -1084,14 +1064,7 @@ from
 where
   "stack"."updateId" < $1
   and "stack"."updateId" > $2
-  and "ownerId" in (
-    select
-      "sharedById"
-    from
-      "partner"
-    where
-      "sharedWithId" = $3
-  )
+  and "ownerId" = any ($3::uuid[])
 order by
   "stack"."updateId" asc
 
