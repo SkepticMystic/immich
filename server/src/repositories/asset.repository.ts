@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   sql,
+  type Compilable,
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
@@ -37,6 +38,7 @@ import {
   anyUuid,
   asUuid,
   hasPeople,
+  hasPerson,
   inSharedAlbum,
   removeUndefinedKeys,
   truncatedDate,
@@ -843,7 +845,7 @@ export class AssetRepository {
   @GenerateSql({
     params: [DummyValue.TIME_BUCKET, { withStacked: true }, { user: { id: DummyValue.UUID } }],
   })
-  getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
+  async getTimeBucket(timeBucket: string, options: TimeBucketOptions, auth: AuthDto) {
     const order = options.order ?? 'desc';
     const bucket = timeBucket.replace(/^[+-]/, '');
     const query = this.db
@@ -915,7 +917,7 @@ export class AssetRepository {
               ),
             ),
           )
-          .$if(!!options.personId, (qb) => hasPeople(qb, [options.personId!]))
+          .$if(!!options.personId, (qb) => hasPerson(qb, options.personId!))
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
               const isOwner = eb('asset.ownerId', '=', anyUuid(options.userIds!));
@@ -1005,7 +1007,20 @@ export class AssetRepository {
       .selectFrom('agg')
       .select(sql<string>`to_json(agg)::text`.as('assets'));
 
+    if (options.personId) {
+      const [bucket] = await this.executeWithCustomPlan(query);
+      return bucket;
+    }
+
     return query.executeTakeFirstOrThrow();
+  }
+
+  private async executeWithCustomPlan<T>(query: Compilable<T>): Promise<T[]> {
+    return this.db.transaction().execute(async (trx) => {
+      await sql`set local plan_cache_mode = force_custom_plan`.execute(trx);
+      const { rows } = await trx.executeQuery(query);
+      return rows;
+    });
   }
 
   @GenerateSql({ params: [DummyValue.UUID, { minAssetsPerField: 5, maxFields: 12 }] })

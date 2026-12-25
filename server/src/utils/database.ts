@@ -299,6 +299,19 @@ export function hasPeople<O>(qb: SelectQueryBuilder<DB, 'asset', O>, personGroup
   );
 }
 
+export function hasPerson<O>(qb: SelectQueryBuilder<DB, 'asset', O>, personGroupId: string) {
+  return qb.where((eb) =>
+    eb.exists(
+      eb
+        .selectFrom('asset_face')
+        .whereRef('asset_face.assetId', '=', 'asset.id')
+        .where('asset_face.personGroupId', '=', personGroupId)
+        .where('asset_face.deletedAt', 'is', null)
+        .where('asset_face.isVisible', 'is', true),
+    ),
+  );
+}
+
 export function inSharedAlbum(userId: string, assetId: 'asset.id' | 'asset_face.assetId') {
   const eb = expressionBuilder<DB, 'asset' | 'asset_face'>();
   return eb.exists(
