@@ -21,7 +21,7 @@ import { MemoryTable } from 'src/schema/tables/memory.table.js';
   when: 'pg_trigger_depth() <= 1',
 })
 export class MemoryAssetTable {
-  @ForeignKeyColumn(() => MemoryTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', primary: true })
+  @ForeignKeyColumn(() => MemoryTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', primary: true, index: false })
   memoriesId!: string;
 
   @ForeignKeyColumn(() => AssetTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', primary: true })

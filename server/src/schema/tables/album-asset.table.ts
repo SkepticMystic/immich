@@ -21,7 +21,13 @@ import { AssetTable } from 'src/schema/tables/asset.table.js';
   when: 'pg_trigger_depth() <= 1',
 })
 export class AlbumAssetTable {
-  @ForeignKeyColumn(() => AlbumTable, { onDelete: 'CASCADE', onUpdate: 'CASCADE', nullable: false, primary: true })
+  @ForeignKeyColumn(() => AlbumTable, {
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE',
+    nullable: false,
+    primary: true,
+    index: false,
+  })
   albumId!: string;
 
   @ForeignKeyColumn(() => AssetTable, { onDelete: 'CASCADE', onUpdate: 'CASCADE', nullable: false, primary: true })

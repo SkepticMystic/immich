@@ -35,7 +35,7 @@ export class StackTable {
   updateId!: Generated<string>;
 
   //TODO: Add constraint to ensure primary asset exists in the assets array
-  @ForeignKeyColumn(() => AssetTable, { nullable: false, unique: true })
+  @ForeignKeyColumn(() => AssetTable, { nullable: false, unique: true, index: false })
   primaryAssetId!: string;
 
   @ForeignKeyColumn(() => UserTable, { onDelete: 'CASCADE', onUpdate: 'CASCADE' })
