@@ -39,7 +39,42 @@ export const fromISODateTimeUTC = (isoDateTimeUtc: string) => fromISODateTime(is
 export const fromISODateTimeUTCToObject = (isoDateTimeUtc: string): TimelineDateTime =>
   (fromISODateTimeUTC(isoDateTimeUtc) as DateTime<true>).toObject();
 
+const bucketDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/;
+
+const parseBucketDateTime = (isoDateTimeUtc: string) =>
+  bucketDateTime.test(isoDateTimeUtc) ? Date.parse(`${isoDateTimeUtc.slice(0, 23)}Z`) : undefined;
+
+const toUtcParts = (timestamp: number): TimelineDateTime => {
+  const date = new Date(timestamp);
+
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    hour: date.getUTCHours(),
+    minute: date.getUTCMinutes(),
+    second: date.getUTCSeconds(),
+    millisecond: date.getUTCMilliseconds(),
+  };
+};
+
+export const toBrowserTime = (isoDateTimeUtc: string): TimelineDateTime => {
+  const timestamp = parseBucketDateTime(isoDateTimeUtc);
+  const dateTime =
+    timestamp === undefined ? fromISODateTimeUTC(isoDateTimeUtc).toLocal() : DateTime.fromMillis(timestamp);
+
+  return (dateTime as DateTime<true>).toObject();
+};
+
 export const getTimes = (isoDateTimeUtc: string, localUtcOffsetHours: number) => {
+  const timestamp = parseBucketDateTime(isoDateTimeUtc);
+  if (timestamp !== undefined) {
+    return {
+      fileCreatedAt: toUtcParts(timestamp),
+      localDateTime: toUtcParts(timestamp + localUtcOffsetHours * 3_600_000),
+    };
+  }
+
   const utcDateTime = fromISODateTimeUTC(isoDateTimeUtc);
   const fileCreatedAt = (utcDateTime as DateTime<true>).toObject();
 

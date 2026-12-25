@@ -1,6 +1,12 @@
 import { localeSetting } from '#lib/stores/preferences.store.ts';
 import { parseUtcDate } from '#lib/utils/date-time.ts';
-import { formatGroupTitle, toISOYearMonthUTC } from '#lib/utils/timeline-util.ts';
+import {
+  formatGroupTitle,
+  fromISODateTimeUTC,
+  getTimes,
+  toBrowserTime,
+  toISOYearMonthUTC,
+} from '#lib/utils/timeline-util.ts';
 import { DateTime } from 'luxon';
 
 describe('formatGroupTitle', () => {
@@ -93,5 +99,32 @@ describe('toISOYearMonthUTC', () => {
 
   it('should prefix month with 0s', () => {
     expect(toISOYearMonthUTC({ year: 2025, month: 1 })).toBe('2025-01-01T00:00:00.000Z');
+  });
+});
+
+describe('bucket dates', () => {
+  const dates = [
+    '2026-12-01T08:09:41.244975',
+    '2023-12-31T23:30:00',
+    '2024-03-01T00:15:00.5',
+    '1969-12-31T23:59:59.999999',
+    '0099-06-15T12:00:00.12',
+    '2024-07-01T12:34:56.789Z',
+    '2024-02-29T12:00:00.000+02:00',
+    '10000-01-01T04:59:59',
+    '0001-01-01T00:00:00 BC',
+    undefined as unknown as string,
+  ];
+
+  it.each(dates)('reads %s as luxon does', (date) => {
+    const utc = fromISODateTimeUTC(date);
+
+    for (const hours of [0, 5.75, -9.5, 14, -12]) {
+      expect(getTimes(date, hours)).toEqual({
+        fileCreatedAt: utc.toObject(),
+        localDateTime: utc.plus({ hours }).toObject(),
+      });
+    }
+    expect(toBrowserTime(date)).toEqual(utc.toLocal().toObject());
   });
 });
