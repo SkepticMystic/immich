@@ -8,7 +8,7 @@ import { AlbumUserCreateDto, MapAlbumDto } from 'src/dtos/album.dto.js';
 import { AlbumUserRole } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AlbumTable } from 'src/schema/tables/album.table.js';
-import { asUuid, dummy, withDefaultVisibility } from 'src/utils/database.js';
+import { anyUuid, asUuid, dummy, withDefaultVisibility } from 'src/utils/database.js';
 
 export interface AlbumAssetCount {
   albumId: string;
@@ -366,40 +366,56 @@ export class AlbumRepository {
   - Removing references of thumbnails to assets outside the album
   - Setting a thumbnail when none is set and the album contains assets
   
+  @param albumId Only check this album, instead of all of them.
   @returns Amount of updated album thumbnails or undefined when unknown
   */
-  async updateThumbnails(): Promise<number | undefined> {
-    // Subquery for getting a new thumbnail.
+  async updateThumbnails(albumId?: string): Promise<number | undefined> {
+    const albums = await this.getIdsWithInvalidThumbnail(albumId);
+    if (albums.length === 0) {
+      return 0;
+    }
 
     const result = await this.db
       .updateTable('album')
       .set((eb) => ({
-        albumThumbnailAssetId: this.updateThumbnailBuilder(eb)
-          .select('album_asset.assetId')
-          .orderBy('asset.fileCreatedAt', 'desc')
-          .limit(sql.lit(1)),
+        albumThumbnailAssetId: this.updateThumbnailBuilder(eb).select(
+          sql<string>`(array_agg("album_asset"."assetId" order by "asset"."fileCreatedAt" desc))[1]`.as('assetId'),
+        ),
       }))
-      .where((eb) =>
-        eb.or([
-          eb.and([
-            eb('albumThumbnailAssetId', 'is', null),
-            eb.exists(this.updateThumbnailBuilder(eb).select(sql`1`.as('1'))), // Has assets
-          ]),
-          eb.and([
-            eb('albumThumbnailAssetId', 'is not', null),
-            eb.not(
-              eb.exists(
-                this.updateThumbnailBuilder(eb)
-                  .select(sql`1`.as('1'))
-                  .whereRef('album.albumThumbnailAssetId', '=', 'album_asset.assetId'), // Has invalid assets
-              ),
-            ),
-          ]),
-        ]),
-      )
+      .where('album.id', '=', anyUuid(albums.map(({ id }) => id)))
+      .where((eb) => this.hasInvalidThumbnail(eb))
       .execute();
 
     return Number(result[0].numUpdatedRows);
+  }
+
+  @GenerateSql({ params: [] }, { name: 'one album', params: [DummyValue.UUID] })
+  getIdsWithInvalidThumbnail(albumId?: string) {
+    return this.db
+      .selectFrom('album')
+      .select('album.id')
+      .$if(!!albumId, (qb) => qb.where('album.id', '=', albumId!))
+      .where((eb) => this.hasInvalidThumbnail(eb))
+      .execute();
+  }
+
+  private hasInvalidThumbnail(eb: ExpressionBuilder<DB, 'album'>) {
+    return eb.or([
+      eb.and([
+        eb('albumThumbnailAssetId', 'is', null),
+        eb.exists(this.updateThumbnailBuilder(eb).select(sql`1`.as('1'))), // Has assets
+      ]),
+      eb.and([
+        eb('albumThumbnailAssetId', 'is not', null),
+        eb.not(
+          eb.exists(
+            this.updateThumbnailBuilder(eb)
+              .select(sql`1`.as('1'))
+              .whereRef('album.albumThumbnailAssetId', '=', 'album_asset.assetId'), // Has invalid assets
+          ),
+        ),
+      ]),
+    ]);
   }
 
   private updateThumbnailBuilder(eb: ExpressionBuilder<DB, 'album'>) {

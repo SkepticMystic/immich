@@ -390,6 +390,79 @@ select
 from
   "album"
 
+-- AlbumRepository.getIdsWithInvalidThumbnail
+select
+  "album"."id"
+from
+  "album"
+where
+  (
+    (
+      "albumThumbnailAssetId" is null
+      and exists (
+        select
+          1 as "1"
+        from
+          "album_asset"
+          inner join "asset" on "album_asset"."assetId" = "asset"."id"
+          and "asset"."deletedAt" is null
+        where
+          "album_asset"."albumId" = "album"."id"
+      )
+    )
+    or (
+      "albumThumbnailAssetId" is not null
+      and not exists (
+        select
+          1 as "1"
+        from
+          "album_asset"
+          inner join "asset" on "album_asset"."assetId" = "asset"."id"
+          and "asset"."deletedAt" is null
+        where
+          "album_asset"."albumId" = "album"."id"
+          and "album"."albumThumbnailAssetId" = "album_asset"."assetId"
+      )
+    )
+  )
+
+-- AlbumRepository.getIdsWithInvalidThumbnail (one album)
+select
+  "album"."id"
+from
+  "album"
+where
+  "album"."id" = $1
+  and (
+    (
+      "albumThumbnailAssetId" is null
+      and exists (
+        select
+          1 as "1"
+        from
+          "album_asset"
+          inner join "asset" on "album_asset"."assetId" = "asset"."id"
+          and "asset"."deletedAt" is null
+        where
+          "album_asset"."albumId" = "album"."id"
+      )
+    )
+    or (
+      "albumThumbnailAssetId" is not null
+      and not exists (
+        select
+          1 as "1"
+        from
+          "album_asset"
+          inner join "asset" on "album_asset"."assetId" = "asset"."id"
+          and "asset"."deletedAt" is null
+        where
+          "album_asset"."albumId" = "album"."id"
+          and "album"."albumThumbnailAssetId" = "album_asset"."assetId"
+      )
+    )
+  )
+
 -- AlbumRepository.getContributorCounts
 select
   "asset"."ownerId" as "userId",

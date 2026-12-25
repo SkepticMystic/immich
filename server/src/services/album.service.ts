@@ -79,7 +79,7 @@ export class AlbumService extends BaseService {
 
   async get(auth: AuthDto, id: string): Promise<AlbumResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
-    await this.albumRepository.updateThumbnails();
+    await this.albumRepository.updateThumbnails(id);
     const album = await this.findOrFail(id, auth.user.id);
 
     const hasSharedUsers = album.albumUsers && album.albumUsers.length > 1;
@@ -303,7 +303,7 @@ export class AlbumService extends BaseService {
     const removedIds = results.filter(({ success }) => success).map(({ id }) => id);
     if (removedIds.length > 0) {
       if (album.albumThumbnailAssetId && removedIds.includes(album.albumThumbnailAssetId)) {
-        await this.albumRepository.updateThumbnails();
+        await this.albumRepository.updateThumbnails(id);
       }
 
       const userIds = getUserIds(album);

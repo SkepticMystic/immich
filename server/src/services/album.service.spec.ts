@@ -1636,7 +1636,7 @@ describe(AlbumService.name, () => {
         { success: true, id: asset1.id },
       ]);
 
-      expect(mocks.album.updateThumbnails).toHaveBeenCalled();
+      expect(mocks.album.updateThumbnails).toHaveBeenCalledWith(album.id);
     });
   });
 
