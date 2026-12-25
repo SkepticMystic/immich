@@ -195,8 +195,8 @@ export class MetadataService extends BaseService {
 
     const [photoAsset, motionAsset] = asset.type === AssetType.Image ? [asset, match] : [match, asset];
     await Promise.all([
-      this.assetRepository.update({ id: photoAsset.id, livePhotoVideoId: motionAsset.id }),
-      this.assetRepository.update({ id: motionAsset.id, visibility: AssetVisibility.Hidden }),
+      this.assetRepository.updateIfChanged({ id: photoAsset.id, livePhotoVideoId: motionAsset.id }),
+      this.assetRepository.updateIfChanged({ id: motionAsset.id, visibility: AssetVisibility.Hidden }),
       this.albumRepository.removeAssetsFromAll([motionAsset.id]),
     ]);
 
@@ -376,30 +376,32 @@ export class MetadataService extends BaseService {
 
     const tasks = new Tasks();
 
-    tasks.push(
-      () =>
-        this.assetRepository.update({
-          id: asset.id,
-          duration: this.getDuration(exifTags),
-          localDateTime: dates.localDateTime,
-          fileCreatedAt: dates.dateTimeOriginal ?? undefined,
-          fileModifiedAt: stats.mtime,
+    const assetData = {
+      id: asset.id,
+      duration: this.getDuration(exifTags),
+      localDateTime: dates.localDateTime,
+      fileCreatedAt: dates.dateTimeOriginal ?? undefined,
+      fileModifiedAt: stats.mtime,
 
-          // Keep unedited assets in sync with the file on disk, but don't overwrite edited dimensions.
-          width: !asset.isEdited || asset.width === null ? assetWidth : undefined,
-          height: !asset.isEdited || asset.height === null ? assetHeight : undefined,
-        }),
-      async () => {
-        await this.assetRepository.upsertExif({
-          exif: exifData,
-          audio: audioData,
-          video: videoData,
-          keyframes: keyframeData,
-          lockedPropertiesBehavior: 'skip',
-        });
-        await this.applyTagList(asset);
-      },
-    );
+      // Keep unedited assets in sync with the file on disk, but don't overwrite edited dimensions.
+      width: !asset.isEdited || asset.width === null ? assetWidth : undefined,
+      height: !asset.isEdited || asset.height === null ? assetHeight : undefined,
+    };
+
+    tasks.push(async () => {
+      const isExifChanged = await this.assetRepository.upsertExif({
+        exif: exifData,
+        audio: audioData,
+        video: videoData,
+        keyframes: keyframeData,
+        lockedPropertiesBehavior: 'skip',
+      });
+      const isUserEdit = data.source === 'sidecar-write';
+      await (isExifChanged || isUserEdit
+        ? this.assetRepository.update(assetData)
+        : this.assetRepository.updateIfChanged(assetData));
+      await this.applyTagList(asset);
+    });
 
     if (this.isMotionPhoto(asset, exifTags)) {
       tasks.push(() => this.applyMotionPhotos(asset, exifTags, dates, stats));
@@ -772,7 +774,7 @@ export class MetadataService extends BaseService {
 
       // Hide the motion photo video asset if it's not already hidden to prepare for linking
       if (motionAsset.visibility === AssetVisibility.Timeline) {
-        await this.assetRepository.update({
+        await this.assetRepository.updateIfChanged({
           id: motionAsset.id,
           visibility: AssetVisibility.Hidden,
         });
@@ -780,7 +782,7 @@ export class MetadataService extends BaseService {
       }
 
       if (asset.livePhotoVideoId !== motionAsset.id) {
-        await this.assetRepository.update({ id: asset.id, livePhotoVideoId: motionAsset.id });
+        await this.assetRepository.updateIfChanged({ id: asset.id, livePhotoVideoId: motionAsset.id });
 
         // If the asset already had an associated livePhotoVideo, delete it, because
         // its checksum doesn't match the checksum of the motionAsset we just extracted

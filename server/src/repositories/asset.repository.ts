@@ -5,6 +5,8 @@ import {
   type Insertable,
   type Kysely,
   type NotNull,
+  type OnConflictDatabase,
+  type OnConflictTables,
   type SelectQueryBuilder,
   type Selectable,
   type ShallowDehydrateObject,
@@ -188,7 +190,7 @@ export class AssetRepository {
       },
     ],
   })
-  async upsertExif({ exif, audio, video, keyframes, lockedPropertiesBehavior }: UpsertExifOptions): Promise<void> {
+  async upsertExif({ exif, audio, video, keyframes, lockedPropertiesBehavior }: UpsertExifOptions): Promise<boolean> {
     let query = this.db;
     if (audio) {
       (query as any) = this.db.with('audio', (qb) =>
@@ -254,63 +256,77 @@ export class AssetRepository {
       );
     }
 
-    await query
+    const getUpdates = (
+      eb: ExpressionBuilder<OnConflictDatabase<DB, 'asset_exif'>, OnConflictTables<'asset_exif'>>,
+    ) => {
+      const updateLocked = <T extends keyof AssetExifTable>(col: T) => eb.ref(`excluded.${col}`);
+      const skipLocked = <T extends keyof AssetExifTable>(col: T) =>
+        eb
+          .case()
+          .when(sql`${col}`, '=', eb.fn.any('asset_exif.lockedProperties'))
+          .then(eb.ref(`asset_exif.${col}`))
+          .else(eb.ref(`excluded.${col}`))
+          .end();
+      const ref = lockedPropertiesBehavior === 'skip' ? skipLocked : updateLocked;
+      return removeUndefinedKeys(
+        {
+          description: ref('description'),
+          exifImageWidth: ref('exifImageWidth'),
+          exifImageHeight: ref('exifImageHeight'),
+          fileSizeInByte: ref('fileSizeInByte'),
+          orientation: ref('orientation'),
+          dateTimeOriginal: ref('dateTimeOriginal'),
+          modifyDate: ref('modifyDate'),
+          timeZone: ref('timeZone'),
+          latitude: ref('latitude'),
+          longitude: ref('longitude'),
+          projectionType: ref('projectionType'),
+          city: ref('city'),
+          livePhotoCID: ref('livePhotoCID'),
+          autoStackId: ref('autoStackId'),
+          state: ref('state'),
+          country: ref('country'),
+          make: ref('make'),
+          model: ref('model'),
+          lensModel: ref('lensModel'),
+          fNumber: ref('fNumber'),
+          focalLength: ref('focalLength'),
+          iso: ref('iso'),
+          exposureTime: ref('exposureTime'),
+          profileDescription: ref('profileDescription'),
+          colorspace: ref('colorspace'),
+          bitsPerSample: ref('bitsPerSample'),
+          rating: ref('rating'),
+          fps: ref('fps'),
+          tags: ref('tags'),
+          lockedProperties:
+            lockedPropertiesBehavior === 'append'
+              ? distinctLocked(eb, exif.lockedProperties ?? null)
+              : ref('lockedProperties'),
+        },
+        exif,
+      );
+    };
+
+    const written = await query
       .insertInto('asset_exif')
       .values(exif)
       .onConflict((oc) =>
-        oc.column('assetId').doUpdateSet((eb) => {
-          const updateLocked = <T extends keyof AssetExifTable>(col: T) => eb.ref(`excluded.${col}`);
-          const skipLocked = <T extends keyof AssetExifTable>(col: T) =>
-            eb
-              .case()
-              .when(sql`${col}`, '=', eb.fn.any('asset_exif.lockedProperties'))
-              .then(eb.ref(`asset_exif.${col}`))
-              .else(eb.ref(`excluded.${col}`))
-              .end();
-          const ref = lockedPropertiesBehavior === 'skip' ? skipLocked : updateLocked;
-          return {
-            ...removeUndefinedKeys(
-              {
-                description: ref('description'),
-                exifImageWidth: ref('exifImageWidth'),
-                exifImageHeight: ref('exifImageHeight'),
-                fileSizeInByte: ref('fileSizeInByte'),
-                orientation: ref('orientation'),
-                dateTimeOriginal: ref('dateTimeOriginal'),
-                modifyDate: ref('modifyDate'),
-                timeZone: ref('timeZone'),
-                latitude: ref('latitude'),
-                longitude: ref('longitude'),
-                projectionType: ref('projectionType'),
-                city: ref('city'),
-                livePhotoCID: ref('livePhotoCID'),
-                autoStackId: ref('autoStackId'),
-                state: ref('state'),
-                country: ref('country'),
-                make: ref('make'),
-                model: ref('model'),
-                lensModel: ref('lensModel'),
-                fNumber: ref('fNumber'),
-                focalLength: ref('focalLength'),
-                iso: ref('iso'),
-                exposureTime: ref('exposureTime'),
-                profileDescription: ref('profileDescription'),
-                colorspace: ref('colorspace'),
-                bitsPerSample: ref('bitsPerSample'),
-                rating: ref('rating'),
-                fps: ref('fps'),
-                tags: ref('tags'),
-                lockedProperties:
-                  lockedPropertiesBehavior === 'append'
-                    ? distinctLocked(eb, exif.lockedProperties ?? null)
-                    : ref('lockedProperties'),
-              },
-              exif,
+        oc
+          .column('assetId')
+          .doUpdateSet(getUpdates)
+          .where((eb) =>
+            eb.or(
+              Object.entries(getUpdates(eb)).map(([column, value]) =>
+                eb(`asset_exif.${column as keyof AssetExifTable}`, 'is distinct from', value),
+              ),
             ),
-          };
-        }),
+          ),
       )
-      .execute();
+      .returning('asset_exif.assetId')
+      .executeTakeFirst();
+
+    return written !== undefined;
   }
 
   @GenerateSql({ params: [[DummyValue.UUID], { model: DummyValue.STRING }] })
@@ -680,6 +696,24 @@ export class AssetRepository {
     }
 
     return this.getById(asset.id, { exifInfo: true, faces: {}, edits: true });
+  }
+
+  async updateIfChanged({ id, ...asset }: Updateable<AssetTable> & { id: string }): Promise<void> {
+    const values = omitBy(asset, isUndefined) as Updateable<AssetTable>;
+    if (isEmpty(values)) {
+      return;
+    }
+
+    await this.db
+      .updateTable('asset')
+      .set(values)
+      .where('id', '=', asUuid(id))
+      .where((eb) =>
+        eb.or(
+          Object.entries(values).map(([column, value]) => eb(column as keyof AssetTable, 'is distinct from', value)),
+        ),
+      )
+      .execute();
   }
 
   async remove(asset: { id: string }): Promise<void> {

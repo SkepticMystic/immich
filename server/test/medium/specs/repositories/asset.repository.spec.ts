@@ -464,6 +464,67 @@ describe(AssetRepository.name, () => {
         ctx.database.selectFrom('asset_audio').selectAll().where('assetId', '=', asset.id).executeTakeFirstOrThrow(),
       ).resolves.toEqual(audioRow(asset.id, 2));
     });
+    it('should not write a row when nothing changed', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const exif = {
+        assetId: asset.id,
+        description: 'first',
+        fNumber: 1.8,
+        latitude: 51.123456789,
+        dateTimeOriginal: new Date('2024-01-01T10:00:00.123Z'),
+        tags: ['one', 'two'],
+        city: null,
+      };
+      const getUpdateId = () =>
+        ctx.database
+          .selectFrom('asset_exif')
+          .select('updateId')
+          .where('assetId', '=', asset.id)
+          .executeTakeFirstOrThrow()
+          .then(({ updateId }) => updateId);
+
+      await sut.upsertExif({ exif, lockedPropertiesBehavior: 'skip' });
+      const before = await getUpdateId();
+
+      await expect(sut.upsertExif({ exif, lockedPropertiesBehavior: 'skip' })).resolves.toBe(false);
+      await expect(getUpdateId()).resolves.toBe(before);
+
+      await expect(
+        sut.upsertExif({ exif: { ...exif, city: 'Paris' }, lockedPropertiesBehavior: 'skip' }),
+      ).resolves.toBe(true);
+      const afterSet = await getUpdateId();
+      expect(afterSet).not.toBe(before);
+
+      await sut.upsertExif({ exif, lockedPropertiesBehavior: 'skip' });
+      await expect(getUpdateId()).resolves.not.toBe(afterSet);
+    });
+
+    it('should not write a row when only a locked property differs', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const get = () =>
+        ctx.database
+          .selectFrom('asset_exif')
+          .select(['updateId', 'description'])
+          .where('assetId', '=', asset.id)
+          .executeTakeFirstOrThrow();
+
+      await sut.upsertExif({
+        exif: { assetId: asset.id, description: 'mine', lockedProperties: ['description'] },
+        lockedPropertiesBehavior: 'append',
+      });
+      const before = await get();
+
+      await sut.upsertExif({
+        exif: { assetId: asset.id, description: 'from the file' },
+        lockedPropertiesBehavior: 'skip',
+      });
+      await expect(get()).resolves.toEqual(before);
+    });
+
     it('should append to locked columns', async () => {
       const { ctx, sut } = setup();
       const { user } = await ctx.newUser();
@@ -526,6 +587,38 @@ describe(AssetRepository.name, () => {
           .where('assetId', '=', asset.id)
           .executeTakeFirstOrThrow(),
       ).resolves.toEqual({ lockedProperties: ['description', 'dateTimeOriginal'] });
+    });
+  });
+
+  describe('updateIfChanged', () => {
+    it('should write a row only when a value changes', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const values = {
+        id: asset.id,
+        width: 4032,
+        duration: null,
+        fileModifiedAt: new Date('2024-01-01T10:00:00.123Z'),
+      };
+      const get = () =>
+        ctx.database
+          .selectFrom('asset')
+          .select(['updateId', 'width', 'duration'])
+          .where('id', '=', asset.id)
+          .executeTakeFirstOrThrow();
+
+      await sut.updateIfChanged(values);
+      const before = await get();
+      expect(before.width).toBe(4032);
+
+      await sut.updateIfChanged(values);
+      await expect(get()).resolves.toEqual(before);
+
+      await sut.updateIfChanged({ ...values, height: undefined, duration: 1000 });
+      const after = await get();
+      expect(after).toMatchObject({ width: 4032, duration: 1000 });
+      expect(after.updateId).not.toBe(before.updateId);
     });
   });
 
